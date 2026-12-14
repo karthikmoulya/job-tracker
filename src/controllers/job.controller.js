@@ -9,22 +9,22 @@ export async function listJobs(req, res, next) {
   }
 }
 
-export function getOne(req, res) {
+export async function getOne(req, res) {
   const { id } = req.params;
-  res.json(service.getJob(id));
+  res.json(await service.getJob(id));
 }
 
-export function create(req, res) {
-  res.status(201).json(service.createJob(req.body));
+export async function create(req, res) {
+  res.status(201).json(await service.createJob(req.body));
 }
 
-export function updateStatus(req, res) {
+export async function updateStatus(req, res) {
   const { id } = req.params;
-  res.json(service.updateStatus(id, req.body));
+  res.json(await service.updateStatus(id, req.body));
 }
 
-export function remove(req, res) {
+export async function remove(req, res) {
   const { id } = req.params;
-  service.deleteJob(id);
+  await service.deleteJob(id);
   res.status(204).end();
 }

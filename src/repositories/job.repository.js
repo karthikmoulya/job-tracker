@@ -1,42 +1,60 @@
-let jobs = [
-  {
-    id: "1",
-    company: "Nike",
-    role: "Software Engineer III",
-    status: "interview",
-    appliedOn: "2026-11-24",
-  },
-  {
-    id: "2",
-    company: "Neutrinos",
-    role: "Senior Software Engineer",
-    status: "interview",
-    appliedOn: "2026-11-26",
-  },
-  {
-    id: "3",
-    company: "Certinia",
-    role: "Senior Software Engineer (Fullstack)",
-    status: "rejected",
-    appliedOn: "2026-11-16",
-  },
-];
+import { pool } from "../db.js";
 
-export const findAll = () => [...jobs];
-export const findById = (id) => jobs.find((j) => j.id === id);
-export const create = (job) => {
-  jobs.push(job);
-  return job;
+const COLS = `id, company, role, status, applied_on AS "appliedOn"`;
+const UPDATEABLE = {
+  status: "status",
+  appliedOn: "applied_on",
 };
-export const update = (id, changes) => {
-  const job = findById(id);
-  if (!job) return undefined;
-  Object.assign(job, changes);
-  return job;
+
+export const findAll = async () => {
+  const { rows } = await pool.query(
+    `SELECT ${COLS} FROM jobs ORDER BY applied_on DESC`,
+  );
+  return rows;
 };
-export const remove = (id) => {
-  const job = findById(id);
+export const findById = async (id) => {
+  const { rows } = await pool.query(`SELECT ${COLS} FROM jobs WHERE id = $1`, [
+    id,
+  ]);
+  return rows[0];
+};
+export const create = async (job) => {
+  const { company, role, status, appliedOn } = job;
+  const { rows } = await pool.query(
+    `INSERT INTO jobs (company, role, status, applied_on) 
+    VALUES($1, $2, $3, $4) 
+    RETURNING ${COLS}`,
+    [company, role, status, appliedOn],
+  );
+  return rows[0];
+};
+export const update = async (id, changes) => {
+  const sets = [];
+  const values = [];
+
+  for (const [field, column] of Object.entries(UPDATEABLE)) {
+    if (changes[field] !== undefined) {
+      values.push(changes[field]);
+      sets.push(`${column} = $${values.length}`);
+    }
+  }
+
+  if (sets.length === 0) return null;
+
+  values.push(id);
+  const { rows } = await pool.query(
+    `UPDATE jobs
+    SET ${sets.join(", ")}
+    WHERE id = $${values.length}
+    RETURNING ${COLS}`,
+    values,
+  );
+  return rows[0] ?? undefined;
+};
+
+export const remove = async (id) => {
+  const job = await findById(id);
   if (!job) return false;
-  jobs = jobs.filter((j) => j.id !== id);
-  return true;
+  const result = await pool.query("DELETE FROM jobs WHERE id = $1", [id]);
+  return result.rowCount > 0;
 };

@@ -27,7 +27,7 @@ export async function listJobs(status) {
     return cached;
   }
   await sleep(1000);
-  let results = repo.findAll();
+  let results = await repo.findAll();
   if (status) {
     results = results.filter((j) => j.status === status);
   }
@@ -35,29 +35,28 @@ export async function listJobs(status) {
   return results;
 }
 
-export function getJob(id) {
-  const job = repo.findById(id);
+export async function getJob(id) {
+  const job = await repo.findById(id);
   if (!job) throw new AppError("Job not found", 404);
   return job;
 }
 
-export function createJob(input) {
+export async function createJob(input) {
   cache.clearPrefix("jobs:");
-  const data = validate(createJobSchema, input);
-  const job = { id: crypto.randomUUID(), ...data };
-  return repo.create(job);
+  const data = await validate(createJobSchema, input);
+  return await repo.create(data);
 }
 
-export function updateStatus(id, input) {
+export async function updateStatus(id, input) {
   cache.clearPrefix("jobs:");
-  const job = getJob(id);
+  const job = await getJob(id);
   const data = validate(updateJobSchema, input);
   const updated = { ...job, ...data };
-  return repo.update(id, updated);
+  return await repo.update(id, updated);
 }
 
-export function deleteJob(id) {
+export async function deleteJob(id) {
   cache.clearPrefix("jobs:");
-  getJob(id);
-  repo.remove(id);
+  await getJob(id);
+  await repo.remove(id);
 }
