@@ -6,10 +6,13 @@ const UPDATEABLE = {
   appliedOn: "applied_on",
 };
 
-export const findAll = async () => {
-  const { rows } = await pool.query(
-    `SELECT ${COLS} FROM jobs ORDER BY applied_on DESC`,
-  );
+export const findAll = async (status) => {
+  const { rows } = status
+    ? await pool.query(
+        `SELECT ${COLS} FROM jobs WHERE status = $1 ORDER BY applied_on DESC`,
+        [status],
+      )
+    : await pool.query(`SELECT ${COLS} FROM jobs ORDER BY applied_on DESC`);
   return rows;
 };
 export const findById = async (id) => {
@@ -53,8 +56,6 @@ export const update = async (id, changes) => {
 };
 
 export const remove = async (id) => {
-  const job = await findById(id);
-  if (!job) return false;
   const result = await pool.query("DELETE FROM jobs WHERE id = $1", [id]);
   return result.rowCount > 0;
 };

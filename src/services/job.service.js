@@ -1,43 +1,39 @@
 import { z } from "zod";
-import crypto from "node:crypto";
 import * as repo from "../repositories/job.repository.js";
 import { AppError } from "../errors/AppError.js";
 import { validate } from "../utils/validate.js";
 import * as cache from "../cache.js";
 
+const STATUSES = ["applied", "interview", "rejected", "offer", "withdrawn"];
+
+// withdrawn can happen from offer not from rejection becuse user can decide weather he want take the offer or withdraw it but rejection is not in users hand
 const ALLOWED = {
-  applied: ["interview", "offer", "rejected"],
-  interview: ["offer", "rejected"],
-  offer: [],
+  applied: ["interview", "offer", "rejected", "withdrawn"],
+  interview: ["offer", "rejected", "withdrawn"],
+  offer: ["withdrawn"],
   rejected: [],
+  withdrawn: [],
 };
 
 const createJobSchema = z.object({
   company: z.string().trim().min(1, "Company is required"),
   role: z.string().trim().min(1),
-  status: z
-    .enum(["applied", "interview", "rejected", "offer"])
-    .default("applied"),
+  status: z.enum(STATUSES).default("applied"),
   appliedOn: z.string(),
 });
 
 const updateJobSchema = z.object({
-  status: z.enum(["applied", "interview", "rejected", "offer"]),
+  status: z.enum(STATUSES),
 });
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function listJobs(status) {
   const key = `jobs:${status ?? "all"}`;
   const cached = cache.get(key);
-  if (cached) {
+  if (cached !== undefined) {
     return cached;
   }
-  await sleep(1000);
-  let results = await repo.findAll();
-  if (status) {
-    results = results.filter((j) => j.status === status);
-  }
+
+  const results = await repo.findAll(status);
   cache.set(key, results, 30_000);
   return results;
 }
@@ -49,27 +45,25 @@ export async function getJob(id) {
 }
 
 export async function createJob(input) {
+  const data = validate(createJobSchema, input);
+  const created = await repo.create(data);
   cache.clearPrefix("jobs:");
-  const data = await validate(createJobSchema, input);
-  return await repo.create(data);
+  return created;
 }
 
 export async function updateStatus(id, input) {
-  cache.clearPrefix("jobs:");
   const job = await getJob(id);
   const data = validate(updateJobSchema, input);
   if (!ALLOWED[job.status].includes(data.status)) {
-    throw new AppError(
-      `Connot move from ${job.status}  to ${data.status}`,
-      409,
-    );
+    throw new AppError(`Cannot move from ${job.status} to ${data.status}`, 409);
   }
-  const updated = { ...job, ...data };
-  return await repo.update(id, updated);
+  const updated = await repo.update(id, data);
+  cache.clearPrefix("jobs:");
+  return updated;
 }
 
 export async function deleteJob(id) {
+  const deleted = await repo.remove(id);
+  if (!deleted) throw new AppError("Job not found", 404);
   cache.clearPrefix("jobs:");
-  await getJob(id);
-  await repo.remove(id);
 }
