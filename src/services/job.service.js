@@ -5,6 +5,13 @@ import { AppError } from "../errors/AppError.js";
 import { validate } from "../utils/validate.js";
 import * as cache from "../cache.js";
 
+const ALLOWED = {
+  applied: ["interview", "offer", "rejected"],
+  interview: ["offer", "rejected"],
+  offer: [],
+  rejected: [],
+};
+
 const createJobSchema = z.object({
   company: z.string().trim().min(1, "Company is required"),
   role: z.string().trim().min(1),
@@ -51,6 +58,12 @@ export async function updateStatus(id, input) {
   cache.clearPrefix("jobs:");
   const job = await getJob(id);
   const data = validate(updateJobSchema, input);
+  if (!ALLOWED[job.status].includes(data.status)) {
+    throw new AppError(
+      `Connot move from ${job.status}  to ${data.status}`,
+      409,
+    );
+  }
   const updated = { ...job, ...data };
   return await repo.update(id, updated);
 }
