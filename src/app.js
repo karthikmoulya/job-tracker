@@ -5,6 +5,7 @@ import jobRouter from "./routes/job.route.js";
 import { AppError } from "./errors/AppError.js";
 import { errorHandler } from "./errors/errorHandler.js";
 import { pool } from "./db.js";
+import { runWorker } from "./workers/worker.js";
 
 const app = express();
 
@@ -21,6 +22,21 @@ app.get("/health/db", async (req, res) => {
   } catch (error) {
     console.error("DB health check failed:", error.message);
     res.status(503).json({ status: "error", db: "down" });
+  }
+});
+
+app.get("/block", (req, res) => {
+  const start = Date.now();
+  while (Date.now() - start < 5000) {}
+  res.json({ blockedMs: Date.now() - start });
+});
+
+app.get("/block-worker", async (req, res, next) => {
+  try {
+    const result = await runWorker("./heavy.js");
+    res.json({ done: true, ...result });
+  } catch (error) {
+    next(error);
   }
 });
 
