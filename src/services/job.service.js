@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import * as repo from "../repositories/job.repository.js";
 import { AppError } from "../errors/AppError.js";
 import { validate } from "../utils/validate.js";
 import * as cache from "../cache.js";
+import { createResumeUpload } from "../storage/s3.js";
 
 const STATUSES = ["applied", "interview", "rejected", "offer", "withdrawn"];
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
 // withdrawn can happen from offer not from rejection becuse user can decide weather he want take the offer or withdraw it but rejection is not in users hand
 const ALLOWED = {
@@ -24,6 +27,23 @@ const createJobSchema = z.object({
 
 const updateJobSchema = z.object({
   status: z.enum(STATUSES),
+});
+
+const resumeUploadSchema = z.object({
+  fileName: z
+    .string()
+    .trim()
+    .min(1, "File name is required")
+    .max(255, "File name is too big")
+    .refine((name) => name.toLowerCase().endsWith(".pdf"), "File must be .pdf"),
+  size: z
+    .number()
+    .int("Size must be a whole number of bytes")
+    .positive("File is empty")
+    .max(MAX_RESUME_BYTES, "Resume must be 5 MB or smaller"),
+  contentType: z.literal("application/pdf", {
+    message: "Only PDF files are allowed",
+  }),
 });
 
 export async function listJobs(status) {
@@ -66,4 +86,20 @@ export async function deleteJob(id) {
   const deleted = await repo.remove(id);
   if (!deleted) throw new AppError("Job not found", 404);
   cache.clearPrefix("jobs:");
+}
+
+export async function startResumeUpload(userId, id, input) {
+  validate(resumeUploadSchema, input);
+  const job = await repo.findById(id);
+  if (!job) throw new AppError("Job not found", 404);
+
+  const pendingResumeKey = `pending/resumes/${userId}/${id}/${randomUUID()}.pdf`;
+
+  const updated = await repo.setPendingResumeKey(id, pendingResumeKey);
+
+  if (!updated) throw new AppError("Job not found", 404);
+
+  const upload = await createResumeUpload(pendingResumeKey, MAX_RESUME_BYTES);
+
+  return { ...upload, key: pendingResumeKey };
 }

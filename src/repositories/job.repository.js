@@ -59,3 +59,14 @@ export const remove = async (id) => {
   const result = await pool.query("DELETE FROM jobs WHERE id = $1", [id]);
   return result.rowCount > 0;
 };
+
+export const setPendingResumeKey = async (id, pendingKey) => {
+  const { rows } = await pool.query(
+    `UPDATE jobs
+    SET pending_resume_key = $2
+    WHERE id = $1
+    RETURNING ${COLS}`,
+    [id, pendingKey],
+  );
+  return rows[0];
+};
