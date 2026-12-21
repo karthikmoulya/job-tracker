@@ -77,7 +77,13 @@ export async function updateStatus(id, input) {
   if (!ALLOWED[job.status].includes(data.status)) {
     throw new AppError(`Cannot move from ${job.status} to ${data.status}`, 409);
   }
-  const updated = await repo.update(id, data);
+  const updated = await repo.update(id, data, job.status);
+  if (updated === undefined) {
+    throw new AppError(
+      "Job was modified by another request, refresh and retry",
+      409,
+    );
+  }
   cache.clearPrefix("jobs:");
   return updated;
 }

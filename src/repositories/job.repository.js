@@ -31,7 +31,7 @@ export const create = async (job) => {
   );
   return rows[0];
 };
-export const update = async (id, changes) => {
+export const update = async (id, changes, expectedStatus) => {
   const sets = [];
   const values = [];
 
@@ -45,14 +45,21 @@ export const update = async (id, changes) => {
   if (sets.length === 0) return null;
 
   values.push(id);
+  let where = `id = $${values.length}`;
+
+  if (expectedStatus !== undefined) {
+    values.push(expectedStatus);
+    where += ` AND status = $${values.length}`;
+  }
+
   const { rows } = await pool.query(
     `UPDATE jobs
     SET ${sets.join(", ")}
-    WHERE id = $${values.length}
+    WHERE ${where}
     RETURNING ${COLS}`,
     values,
   );
-  return rows[0] ?? undefined;
+  return rows[0];
 };
 
 export const remove = async (id) => {
