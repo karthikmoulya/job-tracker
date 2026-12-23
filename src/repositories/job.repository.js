@@ -77,3 +77,22 @@ export const setPendingResumeKey = async (id, pendingKey) => {
   );
   return rows[0];
 };
+
+export const findPage = async ({ status, limit, cursor }) => {
+  const conditions = [];
+  const values = [];
+  if (status) {
+    conditions.push(`status = $${values.push(status)}`);
+  }
+  if (cursor) {
+    const a = values.push(cursor.appliedOn);
+    const b = values.push(cursor.id);
+    conditions.push(`(applied_on, id) < ($${a}, $${b})`);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const limitParam = values.push(limit + 1);
+  const sql = `SELECT ${COLS} FROM jobs ${where} ORDER BY applied_on DESC, id DESC LIMIT $${limitParam}`;
+  const { rows } = await pool.query(sql, values);
+  return rows;
+};

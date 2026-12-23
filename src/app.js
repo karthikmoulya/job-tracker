@@ -11,6 +11,8 @@ const app = express();
 
 app.use(express.json());
 
+app.disable("x-powered-by");
+
 app.use(logger);
 
 app.use(cors({ origin: "http://localhost:5173" }));
@@ -25,20 +27,22 @@ app.get("/health/db", async (req, res) => {
   }
 });
 
-app.get("/block", (req, res) => {
-  const start = Date.now();
-  while (Date.now() - start < 5000) {}
-  res.json({ blockedMs: Date.now() - start });
-});
+if (process.env.NODE_ENV !== "production") {
+  app.get("/block", (req, res) => {
+    const start = Date.now();
+    while (Date.now() - start < 5000) {}
+    res.json({ blockedMs: Date.now() - start });
+  });
 
-app.get("/block-worker", async (req, res, next) => {
-  try {
-    const result = await runWorker("./heavy.js");
-    res.json({ done: true, ...result });
-  } catch (error) {
-    next(error);
-  }
-});
+  app.get("/block-worker", async (req, res, next) => {
+    try {
+      const result = await runWorker("./heavy.js");
+      res.json({ done: true, ...result });
+    } catch (error) {
+      next(error);
+    }
+  });
+}
 
 app.use("/jobs", jobRouter);
 

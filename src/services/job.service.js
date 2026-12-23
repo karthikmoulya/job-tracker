@@ -18,6 +18,17 @@ const ALLOWED = {
   withdrawn: [],
 };
 
+const cursorSchema = z.object({
+  appliedOn: z.iso.date(),
+  id: z.uuid(),
+});
+
+const listJobSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.enum(STATUSES).optional(),
+  cursor: z.string().optional(),
+});
+
 const createJobSchema = z.object({
   company: z.string().trim().min(1, "Company is required"),
   role: z.string().trim().min(1),
@@ -46,16 +57,41 @@ const resumeUploadSchema = z.object({
   }),
 });
 
-export async function listJobs(status) {
-  const key = `jobs:${status ?? "all"}`;
+const encodeCursor = (row) =>
+  Buffer.from(
+    JSON.stringify({ appliedOn: row.appliedOn, id: row.id }),
+  ).toString("base64url");
+
+const decodeCursor = (cursor) => {
+  if (!cursor) return null;
+  try {
+    const json = JSON.parse(Buffer.from(cursor, "base64Url").toString("utf-8"));
+    return cursorSchema.parse(json);
+  } catch (error) {
+    throw new AppError("Invalid Cursor", 400);
+  }
+};
+
+export async function listJobs({ status, limit, cursor }) {
+  const data = validate(listJobSchema, { status, limit, cursor });
+  const cursorData = decodeCursor(data.cursor);
+  const key = `jobs:${data.status ?? "all"}:${data.limit}:${data.cursor ?? "start"}`;
   const cached = cache.get(key);
   if (cached !== undefined) {
     return cached;
   }
 
-  const results = await repo.findAll(status);
-  cache.set(key, results, 30_000);
-  return results;
+  const results = await repo.findPage({
+    status: data.status,
+    limit: data.limit,
+    cursor: cursorData,
+  });
+  const hasMore = results.length > data.limit;
+  const items = hasMore ? results.slice(0, data.limit) : results;
+  const nextCursor = hasMore ? encodeCursor(items.at(-1)) : null;
+
+  cache.set(key, { items, nextCursor }, 30_000);
+  return { items, nextCursor };
 }
 
 export async function getJob(id) {

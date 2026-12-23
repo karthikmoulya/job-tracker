@@ -3,9 +3,9 @@ import * as service from "../services/job.service.js";
 const DEV_USER_ID = "job-tracker-dev";
 
 export async function listJobs(req, res, next) {
-  const { status } = req.query;
+  const { status, limit, cursor } = req.query;
   try {
-    res.json(await service.listJobs(status));
+    res.json(await service.listJobs({ status, limit, cursor }));
   } catch (error) {
     next(error);
   }
