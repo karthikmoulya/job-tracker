@@ -78,7 +78,7 @@ export const setPendingResumeKey = async (id, pendingKey) => {
   return rows[0];
 };
 
-export const findPage = async ({ status, limit, cursor }) => {
+export const findPage = async ({ status, limit, cursor, q }) => {
   const conditions = [];
   const values = [];
   if (status) {
@@ -88,6 +88,11 @@ export const findPage = async ({ status, limit, cursor }) => {
     const a = values.push(cursor.appliedOn);
     const b = values.push(cursor.id);
     conditions.push(`(applied_on, id) < ($${a}, $${b})`);
+  }
+
+  if (q) {
+    const n = values.push(`%${q}%`);
+    conditions.push(`company ILIKE $${n}`);
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";

@@ -27,6 +27,7 @@ const listJobSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: z.enum(STATUSES).optional(),
   cursor: z.string().optional(),
+  q: z.string().trim().max(100).optional(),
 });
 
 const createJobSchema = z.object({
@@ -72,10 +73,10 @@ const decodeCursor = (cursor) => {
   }
 };
 
-export async function listJobs({ status, limit, cursor }) {
-  const data = validate(listJobSchema, { status, limit, cursor });
+export async function listJobs({ status, limit, cursor, q }) {
+  const data = validate(listJobSchema, { status, limit, cursor, q });
   const cursorData = decodeCursor(data.cursor);
-  const key = `jobs:${data.status ?? "all"}:${data.limit}:${data.cursor ?? "start"}`;
+  const key = `jobs:${data.status ?? "all"}:${data.limit}:${data.cursor ?? "start"}:${data.q ?? ""}`;
   const cached = cache.get(key);
   if (cached !== undefined) {
     return cached;
@@ -85,6 +86,7 @@ export async function listJobs({ status, limit, cursor }) {
     status: data.status,
     limit: data.limit,
     cursor: cursorData,
+    q: data.q,
   });
   const hasMore = results.length > data.limit;
   const items = hasMore ? results.slice(0, data.limit) : results;
