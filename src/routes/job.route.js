@@ -8,6 +8,7 @@ router.get("/", controller.listJobs);
 router.get("/:id", controller.getOne);
 router.post("/", rateLimit({ limit: 5, windowMs: 60_000 }), controller.create);
 router.post("/:id/resume", controller.startUpload);
+router.post("/:id/resume/confirm", controller.confirmResumeUpload);
 router.patch("/:id", controller.updateStatus);
 router.delete("/:id", controller.remove);
 

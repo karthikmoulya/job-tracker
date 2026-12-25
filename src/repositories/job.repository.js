@@ -1,6 +1,6 @@
 import { pool } from "../db.js";
 
-const COLS = `id, company, role, status, applied_on AS "appliedOn"`;
+const COLS = `id, company, role, status, applied_on AS "appliedOn", pending_resume_key AS "pendingResumeKey", resume_key AS "resumeKey"`;
 const UPDATEABLE = {
   status: "status",
   appliedOn: "applied_on",
@@ -76,6 +76,22 @@ export const setPendingResumeKey = async (id, pendingKey) => {
     [id, pendingKey],
   );
   return rows[0];
+};
+
+export const saveResume = async (id, finalKey, size, pendingResumeKey) => {
+  const { rows, rowCount } = await pool.query(
+    `UPDATE jobs j
+    SET resume_key = $2, 
+    resume_size = $3, 
+    resume_uploaded_at = now(),
+    pending_resume_key = NULL
+    FROM (SELECT resume_key AS old_key FROM jobs where id = $1) old
+    WHERE id = $1 AND j.pending_resume_key = $4
+    RETURNING old.old_key`,
+    [id, finalKey, size, pendingResumeKey],
+  );
+  if (rowCount === 0) return { updated: false };
+  return { updated: true, oldKey: rows[0].old_key };
 };
 
 export const findPage = async ({ status, limit, cursor, q }) => {

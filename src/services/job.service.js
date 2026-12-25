@@ -4,7 +4,13 @@ import * as repo from "../repositories/job.repository.js";
 import { AppError } from "../errors/AppError.js";
 import { validate } from "../utils/validate.js";
 import * as cache from "../cache.js";
-import { createResumeUpload } from "../storage/s3.js";
+import {
+  copyResume,
+  createResumeUpload,
+  deleteResume,
+  headResume,
+  readFirstBytes,
+} from "../storage/s3.js";
 
 const STATUSES = ["applied", "interview", "rejected", "offer", "withdrawn"];
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
@@ -146,4 +152,49 @@ export async function startResumeUpload(userId, id, input) {
   const upload = await createResumeUpload(pendingResumeKey, MAX_RESUME_BYTES);
 
   return { ...upload, key: pendingResumeKey };
+}
+
+export async function confirmResumeUpload(userId, id) {
+  const job = await repo.findById(id);
+  if (!job) {
+    throw new AppError("Job not found", 404);
+  }
+  const pendingResumeKey = job.pendingResumeKey;
+  if (!pendingResumeKey) {
+    throw new AppError("No upload in progress", 409);
+  }
+  const head = await headResume(pendingResumeKey);
+  if (!head) {
+    throw new AppError("Upload not found, retry the upload", 409);
+  }
+  if (head.size > MAX_RESUME_BYTES || head.contentType !== "application/pdf") {
+    await deleteResume(pendingResumeKey);
+    throw new AppError("Resume must be a PDF under 5 MB", 400);
+  }
+  const firstBytes = await readFirstBytes(pendingResumeKey, 4);
+  if (firstBytes !== "%PDF") {
+    await deleteResume(pendingResumeKey);
+    throw new AppError("Not a PDF", 400);
+  }
+  const finalKey = `resumes/${userId}/${id}/${randomUUID()}.pdf`;
+  await copyResume(pendingResumeKey, finalKey);
+  await deleteResume(pendingResumeKey);
+  const result = await repo.saveResume(
+    id,
+    finalKey,
+    head.size,
+    pendingResumeKey,
+  );
+  if (!result.updated) {
+    await deleteResume(finalKey); // clean up the copy we just made
+    throw new AppError("A newer upload started, retry", 409);
+  }
+  if (result.oldKey) {
+    try {
+      await deleteResume(result.oldKey);
+    } catch (error) {
+      console.error("Failed to delete old resume", result.oldKey, error);
+    }
+  }
+  return { resumeKey: finalKey, size: head.size };
 }

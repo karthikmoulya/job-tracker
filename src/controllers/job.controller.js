@@ -39,3 +39,8 @@ export async function startUpload(req, res) {
   );
   res.json(result);
 }
+
+export async function confirmResumeUpload(req, res) {
+  const result = await service.confirmResumeUpload(DEV_USER_ID, req.params.id);
+  res.json(result);
+}
